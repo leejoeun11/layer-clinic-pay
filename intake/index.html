@@ -684,7 +684,7 @@
     submitBtn.textContent = t.submitting;
 
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 60000) : null;
 
     /* (a) Google Forms formResponse — 연결된 구글 시트에 실제 행이 추가됨 (no-cors)
        응답을 읽을 수 없는 대신 전송 결과와 별개로 발사해 둔다. */
@@ -704,11 +704,15 @@
       }).catch(function () {});
     } catch (e) {}
 
-    /* (b) Formsubmit.co — layerclinickorea@gmail.com으로 메일 발송 (성공 화면은 이 응답 기준) */
+    /* (b) Formsubmit.co — layerclinickorea@gmail.com으로 메일 발송 (성공 화면은 이 응답 기준)
+       application/x-www-form-urlencoded 로 보내면 CORS preflight(OPTIONS)가 생기지 않아
+       Cloudflare 보호 페이지에서도 그대로 통과한다. (성공 값은 문자열 "true"/"false") */
+    var fsBody = new URLSearchParams();
+    Object.keys(fields).forEach(function (k) { fsBody.append(k, fields[k]); });
     fetch(FORMSUBMIT_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify(fields),
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: fsBody.toString(),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
