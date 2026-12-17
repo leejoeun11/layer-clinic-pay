@@ -182,6 +182,7 @@
   .again:active{transform:scale(.985)}
 
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -241,8 +242,11 @@
             <h2 id="secSource" data-i18n="source">Source of Visit</h2>
           </div>
           <div class="grid2" role="group" aria-labelledby="secSource">
+            <label class="opt" data-zh-only hidden><input type="checkbox" name="source" value="xiaohongshu"><span data-i18n="src_xiaohongshu">小红书</span></label>
+            <label class="opt" data-zh-only hidden><input type="checkbox" name="source" value="douyin"><span data-i18n="src_douyin">抖音</span></label>
+            <label class="opt" data-zh-only hidden><input type="checkbox" name="source" value="threads"><span data-i18n="src_threads">Threads</span></label>
             <label class="opt"><input type="checkbox" name="source" value="ai_search"><span data-i18n="src_ai_search">AI Search</span></label>
-            <label class="opt"><input type="checkbox" name="source" value="instagram"><span data-i18n="src_instagram">Instagram</span></label>
+            <label class="opt" data-nonzh-only><input type="checkbox" name="source" value="instagram"><span data-i18n="src_instagram">Instagram</span></label>
             <label class="opt"><input type="checkbox" name="source" value="referral"><span data-i18n="src_referral">Referral</span></label>
             <label class="opt"><input type="checkbox" name="source" value="other"><span data-i18n="src_other">Other</span></label>
           </div>
@@ -344,6 +348,9 @@
   /* ── Korean mapping for sheet / email (kept canonical, independent of UI) ── */
   var KO = {
     source: {
+      xiaohongshu: "샤오홍슈",
+      douyin: "더우인",
+      threads: "Threads",
       ai_search: "AI 검색",
       instagram: "인스타그램",
       referral: "지인 소개",
@@ -458,8 +465,9 @@
       birthday: "出生日期",
       phone: "电话号码", phPhone: "例）+82 10-0000-0000",
       whatsapp: "WhatsApp", phWhatsapp: "例）+82 10-0000-0000",
-      source: "到访途径",
-      src_ai_search: "AI搜索", src_instagram: "Instagram", src_referral: "熟人介绍", src_other: "其他",
+      source: "了解渠道",
+      src_xiaohongshu: "小红书", src_douyin: "抖音", src_threads: "Threads",
+      src_ai_search: "AI搜索", src_instagram: "Instagram", src_referral: "朋友介绍", src_other: "其他",
       phSourceOther: "请注明",
       sec01: "关注部位",
       c_lifting: "提拉紧致·弹性", c_pores: "毛孔·肤质", c_pigment: "色斑·黄褐斑",
@@ -487,8 +495,9 @@
       birthday: "出生日期",
       phone: "電話號碼", phPhone: "例）+82 10-0000-0000",
       whatsapp: "WhatsApp", phWhatsapp: "例）+82 10-0000-0000",
-      source: "到訪途徑",
-      src_ai_search: "AI搜尋", src_instagram: "Instagram", src_referral: "親友介紹", src_other: "其他",
+      source: "了解渠道",
+      src_xiaohongshu: "小紅書", src_douyin: "抖音", src_threads: "Threads",
+      src_ai_search: "AI搜尋", src_instagram: "Instagram", src_referral: "朋友介紹", src_other: "其他",
       phSourceOther: "請註明",
       sec01: "關注部位",
       c_lifting: "拉提緊緻·彈性", c_pores: "毛孔·膚質", c_pigment: "色斑·肝斑",
@@ -540,6 +549,16 @@
 
     $$(".lang-btn").forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-lang") === lang ? "true" : "false");
+    });
+
+    var isZh = lang.indexOf("zh") === 0;
+    $$("[data-zh-only]").forEach(function (el) {
+      el.hidden = !isZh;
+      if (!isZh) { var cb = el.querySelector("input"); if (cb) cb.checked = false; }
+    });
+    $$("[data-nonzh-only]").forEach(function (el) {
+      el.hidden = isZh;
+      if (isZh) { var cb = el.querySelector("input"); if (cb) cb.checked = false; }
     });
 
     // submit / error text that may currently be shown
