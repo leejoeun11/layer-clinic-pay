@@ -164,7 +164,16 @@
   }
   .success .check svg{width:30px;height:30px}
   .success h2{margin:0 0 10px;font-size:21px;letter-spacing:-.02em}
-  .success p{margin:0 0 24px;font-size:14px;line-height:1.65;color:var(--ink-soft)}
+  .success p{margin:0 0 20px;font-size:14px;line-height:1.65;color:var(--ink-soft)}
+  .staff{margin:0 0 22px;text-align:left;border:1px solid var(--line);border-radius:14px;background:var(--field);overflow:hidden}
+  .staff summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:13px 14px;font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+  .staff summary::-webkit-details-marker{display:none}
+  .staff summary::after{content:'\25BE';margin-left:auto;font-size:12px;color:#a8a199}
+  .staff[open] summary::after{content:'\25B4'}
+  .staff-tag{display:inline-block;padding:2px 6px;border-radius:4px;background:var(--brown);color:#fff;font-size:9.5px;letter-spacing:.08em}
+  .staff dl{margin:0;padding:6px 14px 14px;border-top:1px solid var(--line-soft);display:grid;grid-template-columns:auto 1fr;gap:9px 12px;font-size:13px;line-height:1.45}
+  .staff dt{color:var(--ink-soft);font-weight:600;white-space:nowrap}
+  .staff dd{margin:0;color:var(--ink);word-break:break-word;overflow-wrap:anywhere}
   .again{
     display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;
     border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);
@@ -297,8 +306,12 @@
       <div class="check" aria-hidden="true">
         <svg viewBox="0 0 30 30" fill="none"><path d="M6.5 15.5l5.6 5.6L23.5 9.5" stroke="#6b4a3a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
-      <h2 data-i18n="successTitle">Thank you</h2>
+      <h2 data-i18n="successTitle">Thank you!</h2>
       <p data-i18n="successBody">Your form has been submitted. Please wait at the front desk.</p>
+      <details class="staff" id="staffSummary">
+        <summary><span class="staff-tag">STAFF</span><span>접수 확인용 · 한국어 요약</span></summary>
+        <dl id="staffList"></dl>
+      </details>
       <button type="button" class="again" id="againBtn" data-i18n="again">Submit another response</button>
     </div>
   </main>
@@ -310,8 +323,23 @@
 (function () {
   "use strict";
 
-  /* ── Apps Script Web App endpoint (filled after deployment) ─────────────── */
-  var ENDPOINT = "https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec";
+  /* ── (a) Google Forms (연결된 Google Sheet에 자동 기록) ───────────────── */
+  var FORM_ACTION = "https://docs.google.com/forms/d/e/1FAIpQLSc05P5X5QqqGWmmon2VzwTalvVNwL85Ygx39e5qYGyYDX_q6A/formResponse";
+  var FORM_ENTRY = {
+    "선택언어": "entry.898624724",
+    "이름": "entry.943589761",
+    "생년월일": "entry.523546647",
+    "연락처": "entry.1467291773",
+    "왓츠앱": "entry.1970858960",
+    "방문경로": "entry.1556633107",
+    "01 고민 부위": "entry.1708122133",
+    "02 최근 6개월 시술": "entry.787880938",
+    "03 복용 중인 약": "entry.600422193",
+    "04 알레르기/특이사항": "entry.1466462869"
+  };
+
+  /* ── (b) Formsubmit AJAX endpoint → layerclinickorea@gmail.com 메일 ─────── */
+  var FORMSUBMIT_URL = "https://formsubmit.co/ajax/layerclinickorea@gmail.com";
 
   /* ── Korean mapping for sheet / email (kept canonical, independent of UI) ── */
   var KO = {
@@ -358,7 +386,7 @@
       submit: "Submit", submitting: "Submitting…",
       errRequired: "Please enter your name.",
       errSend: "Something went wrong. Please try again or let the front desk know.",
-      successTitle: "Thank you",
+      successTitle: "Thank you!",
       successBody: "Your form has been submitted. Please wait at the front desk.",
       again: "Submit another response",
       foot: "Seoul"
@@ -570,38 +598,73 @@
   var form = $("#intakeForm");
   var submitBtn = $("#submitBtn");
 
-  function buildPayload() {
+  function nowKstText() {
+    try {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+    } catch (e) {
+      return new Date().toLocaleString();
+    }
+  }
+
+  function buildFields() {
     var lang = currentLang, t = I18N[lang];
     var checked = function (sel) { return $$(sel + ":checked").map(function (c) { return c.value; }); };
     var srcKeys = checked('input[name="source"]');
     var cKeys = checked('input[name="concern"]');
-    var val = function (id) { var v = $("#" + id).value.trim(); return v; };
+    var val = function (id) { return $("#" + id).value.trim(); };
 
-    var payload = {
-      language: lang,
-      languageLabel: LANG_LABEL[lang],
-      name: val("name"),
-      birthday: val("birthday"),
-      phone: val("phone"),
-      whatsapp: val("whatsapp"),
-      source: srcKeys.map(function (k) {
-        return { key: k, label: t["src_" + k], ko: KO.source[k] };
-      }),
-      sourceOther: $("#sourceOtherWrap").hidden ? "" : val("sourceOther"),
-      concerns: cKeys.map(function (k) {
-        return { key: k, label: t["c_" + k], ko: KO.concern[k] };
-      }),
-      concernsOther: val("concernsOther"),
-      treatmentsNone: $("#treatmentsNone").checked,
-      treatments: val("treatments"),
-      medicationsNone: $("#medicationsNone").checked,
-      medications: val("medications"),
-      allergiesNone: $("#allergiesNone").checked,
-      allergies: val("allergies"),
-      pageUrl: location.href,
-      submittedAt: new Date().toISOString()
+    /* 방문경로 — 칩 선택값은 한국어로 매핑해서 전송 */
+    var sourceOther = $("#sourceOtherWrap").hidden ? "" : val("sourceOther");
+    var srcKo = srcKeys.filter(function (k) { return k !== "other"; }).map(function (k) { return KO.source[k]; });
+    if (sourceOther) srcKo.push("기타: " + sourceOther);
+    else if (srcKeys.indexOf("other") >= 0) srcKo.push("기타");
+    var sourceLine = srcKo.join(", ") || "-";
+
+    /* 01 고민 부위 — 칩 선택값은 한국어 매핑 + 직접 입력 원문 */
+    var concernOther = val("concernsOther");
+    var cKo = cKeys.map(function (k) { return KO.concern[k]; }).filter(Boolean);
+    if (concernOther) cKo.push(concernOther);
+    var concernLine = cKo.join(", ") || "-";
+
+    var txt = function (id, noneId) {
+      if ($("#" + noneId).checked) return "없음";
+      var s = val(id);
+      return s || "-";
     };
-    return payload;
+    var treatmentsLine = txt("treatments", "treatmentsNone");
+    var medicationsLine = txt("medications", "medicationsNone");
+    var allergiesLine = txt("allergies", "allergiesNone");
+
+    /* 참고용 원문 — 환자가 선택한 언어 그대로 */
+    var srcOrig = srcKeys.map(function (k) {
+      if (k === "other" && sourceOther) return t.src_other + ": " + sourceOther;
+      return t["src_" + k];
+    }).join(", ") || "-";
+    var cOrig = cKeys.map(function (k) { return t["c_" + k]; });
+    if (concernOther) cOrig.push(concernOther);
+    var raw = "방문경로: " + srcOrig +
+      " | 01 고민 부위: " + (cOrig.join(", ") || "-") +
+      " | 02 최근 6개월 시술: " + ($("#treatmentsNone").checked ? t.none : (val("treatments") || "-")) +
+      " | 03 복용 중인 약: " + ($("#medicationsNone").checked ? t.none : (val("medications") || "-")) +
+      " | 04 알레르기/특이사항: " + ($("#allergiesNone").checked ? t.none : (val("allergies") || "-"));
+
+    return {
+      "_subject": "[레이어의원 문진표] 새 환자 접수",
+      "_template": "table",
+      "_captcha": "false",
+      "접수일시": nowKstText(),
+      "선택언어": LANG_LABEL[lang],
+      "이름": val("name"),
+      "생년월일": val("birthday") || "-",
+      "연락처": val("phone") || "-",
+      "왓츠앱": val("whatsapp") || "-",
+      "방문경로": sourceLine,
+      "01 고민 부위": concernLine,
+      "02 최근 6개월 시술": treatmentsLine,
+      "03 복용 중인 약": medicationsLine,
+      "04 알레르기/특이사항": allergiesLine,
+      "원문(참고)": raw
+    };
   }
 
   form.addEventListener("submit", function (ev) {
@@ -615,7 +678,7 @@
       return;
     }
 
-    var payload = buildPayload();
+    var fields = buildFields();
     var t = I18N[currentLang];
     submitBtn.disabled = true;
     submitBtn.textContent = t.submitting;
@@ -623,12 +686,29 @@
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
 
-    fetch(ENDPOINT, {
+    /* (a) Google Forms formResponse — 연결된 구글 시트에 실제 행이 추가됨 (no-cors)
+       응답을 읽을 수 없는 대신 전송 결과와 별개로 발사해 둔다. */
+    try {
+      var gParams = new URLSearchParams();
+      Object.keys(FORM_ENTRY).forEach(function (k) {
+        gParams.append(FORM_ENTRY[k], fields[k] || "");
+      });
+      gParams.append("fvv", "1");
+      gParams.append("pageHistory", "0");
+      gParams.append("submit", "Submit");
+      fetch(FORM_ACTION, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: gParams.toString()
+      }).catch(function () {});
+    } catch (e) {}
+
+    /* (b) Formsubmit.co — layerclinickorea@gmail.com으로 메일 발송 (성공 화면은 이 응답 기준) */
+    fetch(FORMSUBMIT_URL, {
       method: "POST",
-      /* text/plain keeps this a simple CORS request — no preflight needed for Apps Script */
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload),
-      redirect: "follow",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(fields),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -636,9 +716,9 @@
     }).then(function (text) {
       var data = null;
       try { data = JSON.parse(text); } catch (e) {}
-      if (!data || data.ok !== true) throw new Error("Bad response");
+      if (!data || (data.success !== true && data.success !== "true")) throw new Error("Bad response");
       if (timer) clearTimeout(timer);
-      showSuccess();
+      showSuccess(fields);
     }).catch(function () {
       if (timer) clearTimeout(timer);
       submitBtn.disabled = false;
@@ -647,10 +727,23 @@
     });
   });
 
-  function showSuccess() {
+  function showSuccess(fields) {
+    renderStaffSummary(fields);
     $("#formView").style.display = "none";
     $("#successView").classList.add("show");
     window.scrollTo(0, 0);
+  }
+
+  function renderStaffSummary(f) {
+    var dl = $("#staffList");
+    while (dl.firstChild) dl.removeChild(dl.firstChild);
+    if (!f) return;
+    var keys = ["접수일시", "선택언어", "이름", "생년월일", "연락처", "왓츠앱", "방문경로", "01 고민 부위", "02 최근 6개월 시술", "03 복용 중인 약", "04 알레르기/특이사항"];
+    keys.forEach(function (k) {
+      var dt = document.createElement("dt"); dt.textContent = k;
+      var dd = document.createElement("dd"); dd.textContent = f[k] || "-";
+      dl.appendChild(dt); dl.appendChild(dd);
+    });
   }
 
   $("#againBtn").addEventListener("click", function () {
@@ -659,6 +752,7 @@
     hideError();
     submitBtn.disabled = false;
     submitBtn.textContent = I18N[currentLang].submit;
+    $("#staffSummary").open = false;
     $("#successView").classList.remove("show");
     $("#formView").style.display = "";
     window.scrollTo(0, 0);
